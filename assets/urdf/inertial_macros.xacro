@@ -1,0 +1,85 @@
+<?xml version="1.0"?>
+<!--
+  inertial_macros.xacro — box/cylinder/sphere inertia macros + common materials.
+
+  *** INCLUDE THIS FILE EXACTLY ONCE, AT THE TOP LEVEL. ***
+  xacro has NO include guards — including this file more than once in the
+  same processed document (e.g. once from your top-level robot xacro AND
+  again from each sensor_*.xacro you also include) causes duplicate-macro /
+  duplicate-material errors. The convention used by every asset in this
+  directory: `diffdrive_base.urdf.xacro` (the base/chassis file) includes
+  this file itself, since it's typically the base of the robot; every
+  `sensor_*.xacro` (sensor_camera / sensor_imu / sensor_lidar /
+  sensor_ultrasonic) deliberately does NOT include it — they assume
+  whichever file included them already pulled this one in first. If you're
+  not using diffdrive_base.urdf.xacro as your base, add exactly one
+  `<xacro:include filename="inertial_macros.xacro"/>` in your own
+  top-level/base file, before including any sensor_*.xacro macro.
+
+  Copy it into your package's urdf/ directory alongside the other assets
+  and include it with:
+
+    <xacro:include filename="inertial_macros.xacro"/>
+
+  All three inertia macros assume a SOLID, UNIFORM-DENSITY primitive
+  centered on the link origin. If your real part is hollow or irregular,
+  replace the computed values with numbers from CAD (see
+  references/solidworks-export.md) rather than trusting these formulas.
+
+  gz sim 8 (Harmonic) / Gazebo Classic note: this file is Classic-free —
+  <inertial>/<mass>/<inertia> are pure URDF tags, unaffected by the sim
+  backend.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===================== INERTIA MACROS ===================== -->
+
+  <!-- Solid box: mass m (kg), dimensions x y z (m) along the link's local axes. -->
+  <xacro:macro name="inertial_box" params="mass x y z *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${mass}"/>
+      <inertia
+        ixx="${mass * (y*y + z*z) / 12.0}" ixy="0.0" ixz="0.0"
+        iyy="${mass * (x*x + z*z) / 12.0}" iyz="0.0"
+        izz="${mass * (x*x + y*y) / 12.0}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Solid cylinder: mass m (kg), radius r (m), length l (m) along local Z. -->
+  <xacro:macro name="inertial_cylinder" params="mass r l *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${mass}"/>
+      <inertia
+        ixx="${mass * (3.0*r*r + l*l) / 12.0}" ixy="0.0" ixz="0.0"
+        iyy="${mass * (3.0*r*r + l*l) / 12.0}" iyz="0.0"
+        izz="${mass * r*r / 2.0}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- Solid sphere: mass m (kg), radius r (m). -->
+  <xacro:macro name="inertial_sphere" params="mass r *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${mass}"/>
+      <inertia
+        ixx="${(2.0/5.0) * mass * r*r}" ixy="0.0" ixz="0.0"
+        iyy="${(2.0/5.0) * mass * r*r}" iyz="0.0"
+        izz="${(2.0/5.0) * mass * r*r}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ===================== COMMON MATERIALS ===================== -->
+  <!-- RViz/URDF materials (visual only — Gazebo uses separate
+       <gazebo reference="link"><material>Gazebo/...</material></gazebo> tags,
+       see references/urdf-authoring.md). -->
+  <material name="black"><color rgba="0.05 0.05 0.05 1.0"/></material>
+  <material name="white"><color rgba="0.9 0.9 0.9 1.0"/></material>
+  <material name="grey"><color rgba="0.5 0.5 0.5 1.0"/></material>
+  <material name="blue"><color rgba="0.2 0.4 0.8 1.0"/></material>
+  <material name="red"><color rgba="0.8 0.1 0.1 1.0"/></material>
+  <material name="green"><color rgba="0.1 0.7 0.1 1.0"/></material>
+  <material name="orange"><color rgba="0.9 0.45 0.0 1.0"/></material>
+
+</robot>
