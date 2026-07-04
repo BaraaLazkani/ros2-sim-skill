@@ -1,0 +1,129 @@
+<?xml version="1.0"?>
+<!--
+  sensor_camera.xacro — RGB camera macro with a proper ROS optical frame.
+
+  Pair with:
+    - config/bridge_template.yaml entries:
+        ros_topic_name: "<topic>"                     ros_type_name: "sensor_msgs/msg/Image"
+        gz_topic_name:  "<topic>"                      gz_type_name:  "gz.msgs.Image"
+        direction: GZ_TO_ROS
+
+        ros_topic_name: "<topic's-parent-ns>/camera_info"   ros_type_name: "sensor_msgs/msg/CameraInfo"
+        gz_topic_name:  "<topic's-parent-ns>/camera_info"   gz_type_name:  "gz.msgs.CameraInfo"
+        direction: GZ_TO_ROS
+      (gz publishes camera_info as a SIBLING of the image topic, NOT nested
+      under it: if <topic> is "/camera/image_raw", camera_info appears at
+      "/camera/camera_info" — drop the image topic's last path segment and
+      append "camera_info". It is NOT "<topic>/camera_info", which would
+      wrongly be "/camera/image_raw/camera_info". Naming has version
+      quirks — always confirm the live topic with `gz topic -l` after
+      spawning, before writing the bridge entry. See
+      references/ros-gz-bridge.md for the full rule.)
+    - scripts/gen_rviz_config.py flags:
+        ‑‑image <topic>  ‑‑camera-info <topic's-parent-ns>/camera_info
+
+  Requires the WORLD to load gz-sim-sensors-system with render_engine ogre2
+  (see worlds/minimal_flat.sdf).
+
+  ROS optical-frame convention (REP 103): the image/camera_info frame_id
+  must be Z-forward/X-right/Y-down, not the URDF link's native X-forward/
+  Z-up frame. This macro creates a child "*_optical" link via a fixed
+  -90/0/-90 rotation and points <gz_frame_id> at it — this is what makes
+  the camera line up correctly against other sensors/TF in RViz. The
+  optical link carries a negligible (but nonzero) inertial purely so it
+  passes urdf_check.sh / physics-engine mass sanity checks — it has no
+  visual/collision geometry and contributes nothing physically.
+
+  INCLUDE CONVENTION: include inertial_macros.xacro ONCE, at the top level
+  of your robot's assembling xacro (or in your base/chassis file, e.g.
+  diffdrive_base.urdf.xacro) — BEFORE including this file. This macro does
+  NOT include inertial_macros.xacro itself; xacro has no include guards, so
+  including it from multiple sensor_*.xacro files in the same robot causes
+  duplicate-macro/duplicate-material errors. See inertial_macros.xacro's
+  header for the full rationale.
+
+  gz sim 8 (Harmonic) syntax only.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- NOTE: inertial_macros.xacro is deliberately NOT included here — see
+       the INCLUDE CONVENTION note above. Include it once, upstream. -->
+
+  <!--
+    camera_sensor: mount a camera on `parent` at xyz/rpy offset.
+
+    name             TEMPLATE: unique link/sensor name, e.g. "camera"
+    parent           TEMPLATE: parent link, e.g. "base_link"
+    xyz              TEMPLATE: mount offset, e.g. "0.2 0 0.05"
+    rpy              TEMPLATE: mount orientation, e.g. "0 0 0"
+    update_rate      TEMPLATE: Hz, e.g. 30
+    width            TEMPLATE: pixels, e.g. 640
+    height           TEMPLATE: pixels, e.g. 480
+    horizontal_fov   TEMPLATE: rad, e.g. 1.3962634 (80 deg)
+    topic            TEMPLATE: ROS/gz image topic, e.g. "/camera/image_raw"
+  -->
+  <xacro:macro name="camera_sensor"
+               params="name parent xyz rpy update_rate width height horizontal_fov topic">
+
+    <link name="${name}_link">
+      <visual>
+        <geometry><box size="0.02 0.05 0.03"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <geometry><box size="0.02 0.05 0.03"/></geometry>
+      </collision>
+      <xacro:inertial_box mass="0.05" x="0.02" y="0.05" z="0.03">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+
+    <!-- ROS optical frame: Z-forward, X-right, Y-down.
+         Tiny nonzero inertial (not truly massless) so this leaf link
+         passes urdf_check.sh / physics-engine mass sanity checks — it has
+         no visual/collision geometry and contributes nothing physically;
+         the mass exists only to satisfy "no massless link" validation. -->
+    <link name="${name}_link_optical">
+      <xacro:inertial_box mass="1e-5" x="0.001" y="0.001" z="0.001">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <joint name="${name}_optical_joint" type="fixed">
+      <parent link="${name}_link"/>
+      <child link="${name}_link_optical"/>
+      <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+    </joint>
+
+    <!-- gz_frame_id points at the OPTICAL frame, not ${name}_link. -->
+    <gazebo reference="${name}_link">
+      <sensor name="${name}_sensor" type="camera">
+        <always_on>true</always_on>
+        <update_rate>${update_rate}</update_rate>
+        <topic>${topic}</topic>
+        <gz_frame_id>${name}_link_optical</gz_frame_id>
+        <camera>
+          <horizontal_fov>${horizontal_fov}</horizontal_fov>
+          <image>
+            <width>${width}</width>
+            <height>${height}</height>
+            <format>RGB_INT8</format>
+          </image>
+          <clip>
+            <near>0.05</near>
+            <far>100.0</far>
+          </clip>
+        </camera>
+        <visualize>true</visualize>
+      </sensor>
+    </gazebo>
+
+  </xacro:macro>
+
+</robot>
