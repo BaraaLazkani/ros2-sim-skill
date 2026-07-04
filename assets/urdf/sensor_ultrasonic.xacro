@@ -1,0 +1,120 @@
+<?xml version="1.0"?>
+<!--
+  sensor_ultrasonic.xacro — narrow-FOV gpu_lidar emulating an ultrasonic
+  range finder.
+
+  gz sim has no native "ultrasonic" sensor type. A standard Jazzy
+  ros_gz_bridge install DOES support sensor_msgs/msg/Range (verified via
+  `strings libros_gz_bridge.so`), but only gz.msgs.LaserScan is produced by
+  any gz range-ish sensor — so an ultrasonic is modeled as a gpu_lidar with
+  a narrow horizontal FOV (default 0.26 rad / ~15 deg, matching a typical
+  HC-SR04) and few samples, then bridged LaserScan -> Range.
+
+  Pair with:
+    - config/bridge_template.yaml entry:
+        ros_topic_name: "<topic>"      ros_type_name: "sensor_msgs/msg/Range"
+        gz_topic_name:  "<topic>"      gz_type_name:  "gz.msgs.LaserScan"
+        direction: GZ_TO_ROS
+      (NOT sensor_msgs/msg/LaserScan — the ROS side type is Range even
+      though gz still speaks LaserScan under the hood)
+    - scripts/gen_rviz_config.py flag:
+        ‑‑range <topic>
+      (renders as a cone in RViz; rviz_default_plugins/Range consumes
+      sensor_msgs/msg/Range directly)
+
+  Requires the WORLD to load gz-sim-sensors-system with render_engine ogre2
+  (see worlds/minimal_flat.sdf).
+
+  INCLUDE CONVENTION: include inertial_macros.xacro ONCE, at the top level
+  of your robot's assembling xacro (or in your base/chassis file, e.g.
+  diffdrive_base.urdf.xacro) — BEFORE including this file. This macro does
+  NOT include inertial_macros.xacro itself; xacro has no include guards, so
+  including it from multiple sensor_*.xacro files in the same robot causes
+  duplicate-macro/duplicate-material errors. See inertial_macros.xacro's
+  header for the full rationale.
+
+  gz sim 8 (Harmonic) syntax only.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- NOTE: inertial_macros.xacro is deliberately NOT included here — see
+       the INCLUDE CONVENTION note above. Include it once, upstream. -->
+
+  <!--
+    ultrasonic_sensor: mount a narrow-FOV gpu_lidar on `parent` at xyz/rpy
+    offset, bridged as sensor_msgs/msg/Range.
+
+    name          TEMPLATE: unique link/sensor name, e.g. "ultrasonic_front"
+    parent        TEMPLATE: parent link, e.g. "base_link"
+    xyz           TEMPLATE: mount offset, e.g. "0.22 0 0.03"
+    rpy           TEMPLATE: mount orientation (aim direction), e.g. "0 0 0"
+    update_rate   TEMPLATE: Hz, e.g. 10
+    fov           TEMPLATE: rad, e.g. 0.26 (~15 deg, HC-SR04-like)
+    range_max     TEMPLATE: meters, e.g. 4.0
+    topic         TEMPLATE: ROS/gz topic, e.g. "/ultrasonic_front"
+  -->
+  <xacro:macro name="ultrasonic_sensor"
+               params="name parent xyz rpy update_rate:=10 fov:=0.26 range_max:=4.0 topic">
+
+    <link name="${name}_link">
+      <visual>
+        <geometry><cylinder radius="0.008" length="0.015"/></geometry>
+        <material name="grey"/>
+      </visual>
+      <collision>
+        <geometry><cylinder radius="0.008" length="0.015"/></geometry>
+      </collision>
+      <xacro:inertial_cylinder mass="0.005" r="0.008" l="0.015">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_cylinder>
+    </link>
+
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+
+    <!-- gz_frame_id is REQUIRED so the bridged Range message's frame_id
+         resolves to a real TF frame (this link), not an internal gz
+         entity path. -->
+    <gazebo reference="${name}_link">
+      <sensor name="${name}_sensor" type="gpu_lidar">
+        <always_on>true</always_on>
+        <update_rate>${update_rate}</update_rate>
+        <topic>${topic}</topic>
+        <gz_frame_id>${name}_link</gz_frame_id>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>5</samples>
+              <resolution>1</resolution>
+              <min_angle>${-fov/2.0}</min_angle>
+              <max_angle>${fov/2.0}</max_angle>
+            </horizontal>
+            <!-- single vertical ray: keeps this a 1-beam "cone" reading -->
+            <vertical>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0.0</min_angle>
+              <max_angle>0.0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.02</min>
+            <max>${range_max}</max>
+            <resolution>0.005</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.01</stddev>
+          </noise>
+        </lidar>
+        <visualize>false</visualize>
+      </sensor>
+    </gazebo>
+
+  </xacro:macro>
+
+</robot>
