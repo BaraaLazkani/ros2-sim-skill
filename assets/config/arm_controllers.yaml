@@ -1,0 +1,64 @@
+# arm_controllers.yaml — ros2_control controller_manager params for a
+# manipulator arm (Tier 1 path — no MoveIt required; see
+# references/manipulators-moveit.md for the two-tier strategy and MoveIt's
+# often-not-installed-by-default status).
+#
+# Referenced from the arm's urdf via:
+#   <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+#     <parameters>$(find your_package)/config/arm_controllers.yaml</parameters>
+#   </plugin>
+#
+# Spawn order matters: joint_state_broadcaster FIRST, then
+# joint_trajectory_controller. Command via:
+#   ros2 action send_goal /arm_controller/follow_joint_trajectory \
+#     control_msgs/action/FollowJointTrajectory "{...}"
+# or a small trajectory-publishing node — see references/manipulators-moveit.md.
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz — TEMPLATE: match or exceed physics step rate
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+joint_state_broadcaster:
+  ros__parameters:
+    use_sim_time: true
+
+arm_controller:
+  ros__parameters:
+    use_sim_time: true
+
+    # TEMPLATE: must exactly match the <joint name="..."> revolute joints
+    # in your arm's urdf, in the order you want trajectory waypoints
+    # specified (a name mismatch here is a top ros2_control failure mode —
+    # controller stays "unconfigured", see references/troubleshooting.md).
+    joints:
+      - joint1   # TEMPLATE
+      - joint2   # TEMPLATE
+      - joint3   # TEMPLATE
+
+    command_interfaces:
+      - position
+
+    state_interfaces:
+      - position
+      - velocity
+
+    # Trajectory execution tuning — loosen goal_time if goals abort with
+    # "Aborted due to goal_time_tolerance exceeded" on a slow sim machine.
+    allow_partial_joints_goal: false
+    open_loop_control: false
+    constraints:
+      stopped_velocity_tolerance: 0.01
+      goal_time: 0.5              # TEMPLATE: seconds
+      joint1: {trajectory: 0.05, goal: 0.02}   # TEMPLATE: rad tolerance per joint
+      joint2: {trajectory: 0.05, goal: 0.02}   # TEMPLATE
+      joint3: {trajectory: 0.05, goal: 0.02}   # TEMPLATE
+
+    state_publish_rate: 50.0
+    action_monitor_rate: 20.0
