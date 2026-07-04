@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "ros2-sim",
+  "owner": {
+    "name": "Baraa Lazkani",
+    "email": "baraao.lazkani@gmail.com"
+  },
+  "description": "Marketplace for the ros2-sim Claude Code plugin: ROS2 Jazzy + Gazebo Harmonic robot simulation expertise.",
+  "plugins": [
+    {
+      "name": "ros2-sim",
+      "source": "./",
+      "description": "Expert ROS2 Jazzy + Gazebo Harmonic (gz sim 8) robot simulation: design, build, run, verify, and analyze simulations end to end."
+    }
+  ]
+}
