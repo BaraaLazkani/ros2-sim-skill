@@ -1,0 +1,178 @@
+"""
+sim.launch.py — canonical Gazebo Harmonic + ROS2 simulation launcher.
+
+TEMPLATE: this file is copied into a package's launch/ directory and
+customized. Replace every {{placeholder}} and every value marked
+TEMPLATE below. Modeled on the proven-working five-stage pattern documented
+in references/launch-patterns.md — if your workspace already has a working
+sim launch file, canonize any local deviations there rather than inventing
+a new structure.
+
+Usage (after customizing and colcon building):
+  ros2 launch {{package_gazebo}} sim.launch.py world:={{default_world}}
+  ros2 launch {{package_gazebo}} sim.launch.py world:={{default_world}} headless:=true rviz:=false
+
+gz sim 8 (Harmonic) syntax only.
+"""
+
+import os
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument, IncludeLaunchDescription,
+    SetEnvironmentVariable,
+)
+from launch.conditions import IfCondition, UnlessCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration, Command, PathJoinSubstitution
+from launch_ros.actions import Node
+from launch_ros.substitutions import FindPackageShare
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+# TEMPLATE: your two packages (mirrors the <robot>_description / <robot>_gazebo split)
+PACKAGE_DESCRIPTION = '{{package_description}}'   # TEMPLATE: e.g. 'my_robot_description'
+PACKAGE_GAZEBO = '{{package_gazebo}}'             # TEMPLATE: e.g. 'my_robot_gazebo'
+ROBOT_NAME = '{{robot_name}}'                     # TEMPLATE: e.g. 'my_robot'
+XACRO_RELATIVE_PATH = ['urdf', '{{robot_name}}.urdf.xacro']  # TEMPLATE
+BRIDGE_YAML_RELATIVE_PATH = ['config', 'bridge.yaml']         # TEMPLATE: your bridge config filename
+RVIZ_RELATIVE_PATH = ['rviz', '{{robot_name}}.rviz']           # TEMPLATE
+DEFAULT_WORLD = '{{default_world}}'               # TEMPLATE: e.g. 'minimal_flat' (no .sdf extension)
+SPAWN_Z = '0.1'                                    # TEMPLATE: clearance above ground; raise if robot spawns inside floor
+
+
+def generate_launch_description():
+    pkg_gazebo = get_package_share_directory(PACKAGE_GAZEBO)
+    pkg_description = get_package_share_directory(PACKAGE_DESCRIPTION)
+    pkg_ros_gz_sim = get_package_share_directory('ros_gz_sim')
+
+    # --- GZ_SIM_SYSTEM_PLUGIN_PATH: required on any standard Jazzy apt install ---
+    gz_plugin_path = '/opt/ros/jazzy/opt/gz_sim_vendor/lib/gz-sim-8/plugins'
+    current_plugin_path = os.environ.get('GZ_SIM_SYSTEM_PLUGIN_PATH', '')
+    new_plugin_path = gz_plugin_path + (':' + current_plugin_path if current_plugin_path else '')
+
+    # --- GZ_SIM_RESOURCE_PATH: unset by default in a bare shell — must append
+    #     package share so model://, mesh, and world includes resolve. ---
+    gz_resource_path = os.environ.get('GZ_SIM_RESOURCE_PATH', '')
+    new_resource_path = pkg_gazebo + (':' + gz_resource_path if gz_resource_path else '')
+
+    world = LaunchConfiguration('world')
+    use_sim_time = LaunchConfiguration('use_sim_time')
+    rviz_enabled = LaunchConfiguration('rviz')
+    headless = LaunchConfiguration('headless')
+
+    world_file = PathJoinSubstitution([
+        FindPackageShare(PACKAGE_GAZEBO), 'worlds', [world, '.sdf']
+    ])
+
+    xacro_file = os.path.join(pkg_description, *XACRO_RELATIVE_PATH)
+    bridge_config = os.path.join(pkg_gazebo, *BRIDGE_YAML_RELATIVE_PATH)
+    rviz_config = os.path.join(pkg_gazebo, *RVIZ_RELATIVE_PATH)
+
+    # xacro Command + ParameterValue pattern (REQUIRED — plain Command() output
+    # is a Substitution, not a str, and robot_state_publisher will reject it
+    # without value_type=str).
+    robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
+
+    # -r: run immediately. -s: server only, no GUI (headless verify path — always
+    # run this first; see references/self-correction.md gate 3). Two separate
+    # includes gated by headless: true/false, since gz_args is a plain string
+    # and building it conditionally in one Substitution is more trouble than
+    # it's worth (see references/launch-patterns.md).
+    gz_sim_headless = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py')
+        ),
+        launch_arguments={
+            'gz_args': ['-r -s ', world_file],
+            'on_exit_shutdown': 'true',
+        }.items(),
+        condition=IfCondition(headless),
+    )
+
+    gz_sim_gui = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(pkg_ros_gz_sim, 'launch', 'gz_sim.launch.py')
+        ),
+        launch_arguments={
+            'gz_args': ['-r ', world_file],
+            'on_exit_shutdown': 'true',
+        }.items(),
+        condition=UnlessCondition(headless),
+    )
+
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        name='robot_state_publisher',
+        output='screen',
+        parameters=[{
+            'robot_description': robot_description,
+            'use_sim_time': use_sim_time,
+        }],
+    )
+
+    spawn_robot = Node(
+        package='ros_gz_sim',
+        executable='create',
+        name='spawn_' + ROBOT_NAME,
+        arguments=[
+            '-topic', '/robot_description',
+            '-name', ROBOT_NAME,
+            '-x', '0', '-y', '0', '-z', SPAWN_Z,
+            '-R', '0', '-P', '0', '-Y', '0',
+        ],
+        output='screen',
+    )
+
+    ros_gz_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        name='ros_gz_bridge',
+        output='screen',
+        parameters=[{
+            'config_file': bridge_config,
+            'use_sim_time': use_sim_time,
+        }],
+    )
+
+    rviz = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        output='screen',
+        arguments=['-d', rviz_config],
+        parameters=[{'use_sim_time': use_sim_time}],
+        condition=IfCondition(rviz_enabled),
+    )
+
+    return LaunchDescription([
+        SetEnvironmentVariable('GZ_SIM_SYSTEM_PLUGIN_PATH', new_plugin_path),
+        SetEnvironmentVariable('GZ_SIM_RESOURCE_PATH', new_resource_path),
+
+        DeclareLaunchArgument(
+            'world', default_value=DEFAULT_WORLD,
+            description='World name (no .sdf extension) resolved from '
+                        f'{PACKAGE_GAZEBO}/worlds/<world>.sdf',
+        ),
+        DeclareLaunchArgument(
+            'use_sim_time', default_value='true',
+            description='Use simulation (gz) clock; propagate true everywhere.',
+        ),
+        DeclareLaunchArgument(
+            'rviz', default_value='true',
+            description='Launch RViz with the shipped sensor config (Law 5: always visualize).',
+        ),
+        DeclareLaunchArgument(
+            'headless', default_value='false',
+            description='true: server only (-r -s), no Gazebo GUI — use this to verify '
+                        'first. false: full GUI (-r). See references/launch-patterns.md.',
+        ),
+
+        gz_sim_headless,
+        gz_sim_gui,
+        robot_state_publisher,
+        spawn_robot,
+        ros_gz_bridge,
+        rviz,
+    ])
