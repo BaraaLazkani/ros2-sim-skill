@@ -101,7 +101,7 @@ Run `scripts/env_check.sh` at the start of a session to get an accurate picture 
 **Option A — copy into your skills directory:**
 
 ```bash
-git clone https://github.com/<you>/ros2-sim-skill.git
+git clone https://github.com/BaraaLazkani/ros2-sim-skill.git
 cp -r ros2-sim-skill ~/.claude/skills/ros2-sim
 ```
 
