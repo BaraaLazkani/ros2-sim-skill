@@ -6,6 +6,22 @@
 
 A Claude Code [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills) that turns Claude into an expert ROS2 Jazzy + Gazebo Harmonic (`gz sim` 8) simulation engineer — design, build, run, verify, and analyze robot simulations end to end, with the same rigor a careful human engineer would apply.
 
+## Quick install
+
+**Option 1 — clone directly into your skills directory:**
+
+```bash
+git clone https://github.com/BaraaLazkani/ros2-sim-skill ~/.claude/skills/ros2-sim
+```
+
+**Option 2 — add as a plugin marketplace, then install:**
+
+```
+/plugin marketplace add BaraaLazkani/ros2-sim-skill
+```
+
+Claude Code discovers skills under `~/.claude/skills/<name>/SKILL.md` automatically; no further configuration is needed.
+
 ## What it does
 
 The skill covers the full simulation lifecycle:
