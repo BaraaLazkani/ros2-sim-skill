@@ -22,6 +22,21 @@ git clone https://github.com/BaraaLazkani/ros2-sim-skill ~/.claude/skills/ros2-s
 
 Claude Code discovers skills under `~/.claude/skills/<name>/SKILL.md` automatically; no further configuration is needed.
 
+## Demo
+
+A prompt like this:
+
+```
+Build me a diff-drive robot with a 2D lidar and simulate it in my world —
+I want to drive it with the keyboard.
+```
+
+produces a fully working simulation — the skill interviews you, builds the packages, verifies everything with evidence (`sim_verify` 7/7 checks), and ships an RViz config showing every sensor:
+
+![diffbot demo: Gazebo simulation with the robot driving in a multi-room world, RViz showing lidar, camera, and ultrasonic sensors live](docs/demo.gif)
+
+*Gazebo (left) with the diff-drive robot driving through a multi-room world; RViz (right) tracking the robot with live lidar scan, onboard camera feed, and ultrasonic range cone.*
+
 ## What it does
 
 The skill covers the full simulation lifecycle:
