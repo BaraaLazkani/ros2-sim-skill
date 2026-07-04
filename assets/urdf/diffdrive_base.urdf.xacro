@@ -1,0 +1,255 @@
+<?xml version="1.0"?>
+<!--
+  diffdrive_base.urdf.xacro — parametric differential-drive chassis.
+
+  base_footprint -> base_link (box chassis) -> 2 continuous drive wheel
+  joints (left/right, on the central axle) + 2 frictionless caster spheres
+  (front AND rear). Drives via the gz DiffDrive system plugin by default
+  (zero ROS deps, fastest path to "it moves"). A commented-out ros2_control
+  alternative block is included below the plugin for when you need
+  controller-lifecycle/nav2-grade odometry — see
+  references/ros2-control-mobile.md for the tradeoff and the matching
+  config/diffdrive_controllers.yaml.
+
+  STATIC STABILITY (do not remove either caster): a diff-drive base has
+  only ONE line of ground contact of its own — the drive axle. Two wheels
+  on that axle constrain roll but do nothing for pitch; without support
+  both ahead of AND behind the axle, the chassis' center of mass sits
+  outside its own support polygon and the robot rests tipped forward or
+  backward (observed: ~28 deg static pitch on a rear-caster-only build).
+  See references/urdf-authoring.md's "Static stability" subsection for the
+  full explanation and the level-rest constraint equation used below
+  (wheel_radius = caster_radius + |caster_mount_drop|). After first spawn,
+  always check resting attitude (references/self-correction.md spawn gate)
+  before trusting any sensor data — a tilted chassis tilts every sensor
+  frame with it.
+
+  This file is self-contained: copy it (and inertial_macros.xacro) into
+  your package's urdf/ directory and process directly with xacro, or
+  xacro:include it from a top-level robot xacro and add sensors with
+  sensor_lidar.xacro / sensor_camera.xacro / sensor_ultrasonic.xacro /
+  sensor_imu.xacro macros afterward (each needs a parent link — use
+  "base_link").
+
+  This file's own `<xacro:include filename="inertial_macros.xacro"/>`
+  (below) is meant to be the ONE top-level include for the whole robot —
+  the sensor_*.xacro macros deliberately do NOT include inertial_macros.xacro
+  themselves (xacro has no include guards; see inertial_macros.xacro's
+  header). If you don't use this file as your base, add exactly one such
+  include in your own top-level/base file instead.
+
+  gz sim 8 (Harmonic) syntax only — no Gazebo Classic tags
+  (no <gazebo><plugin> libgazebo_ros_diff_drive.so, no <turnGravityOff>, etc).
+-->
+<robot name="diffdrive_base" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:include filename="inertial_macros.xacro"/>
+
+  <!-- ===================== PROPERTIES (TEMPLATE: tune per robot) ===================== -->
+  <xacro:property name="chassis_length" value="0.40"/>  <!-- TEMPLATE: meters -->
+  <xacro:property name="chassis_width"  value="0.30"/>  <!-- TEMPLATE: meters -->
+  <xacro:property name="chassis_height" value="0.12"/>  <!-- TEMPLATE: meters -->
+  <xacro:property name="chassis_mass"   value="5.0"/>   <!-- TEMPLATE: kg -->
+
+  <xacro:property name="wheel_radius"   value="0.08"/>  <!-- TEMPLATE: meters -->
+  <xacro:property name="wheel_width"    value="0.04"/>  <!-- TEMPLATE: meters -->
+  <xacro:property name="wheel_mass"     value="0.5"/>   <!-- TEMPLATE: kg -->
+  <xacro:property name="wheel_separation" value="0.34"/> <!-- TEMPLATE: meters, axle-to-axle -->
+
+  <xacro:property name="caster_radius"  value="0.04"/>  <!-- TEMPLATE: meters; must be <= wheel_radius, see constraint below -->
+  <xacro:property name="caster_mass"    value="0.15"/>  <!-- TEMPLATE: kg (each caster) -->
+
+  <!--
+    LEVEL-REST CONSTRAINT (static stability — see references/urdf-authoring.md
+    "Static stability"). The drive wheel axle is mounted at base_link's own
+    height (0 z-offset — see the drive_wheel joint below); base_footprint_joint
+    already places base_link exactly one wheel_radius above the ground, so
+    the wheel/ground contact point lands at z=0. Each caster sphere must be
+    dropped below that same axle height by exactly enough that its sphere
+    surface also lands at z=0, or the robot rocks/rests on whichever contact
+    point is actually lowest instead of resting flat on all of them:
+
+        wheel_radius = caster_radius + |caster_mount_drop|
+        =>  caster_mount_drop = -(wheel_radius - caster_radius)
+
+    This requires caster_radius <= wheel_radius — a caster sphere bigger
+    than the drive wheel cannot be dropped far enough to reach the ground
+    without first lifting the wheel off it.
+  -->
+  <xacro:property name="caster_mount_drop" value="${-(wheel_radius - caster_radius)}"/>
+
+  <!-- TEMPLATE: x-offsets of the FRONT and REAR casters from base_link
+       origin — both are required (see STATIC STABILITY note above); a
+       single caster on only one side leaves the other end of the chassis
+       unsupported and the robot rests pitched. -->
+  <xacro:property name="caster_front_x" value="${chassis_length/2.0 - caster_radius}"/>
+  <xacro:property name="caster_rear_x"  value="${-chassis_length/2.0 + caster_radius}"/>
+
+  <!-- ===================== BASE FOOTPRINT / BASE LINK ===================== -->
+  <link name="base_footprint"/>
+
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <!-- base_link sits one wheel-radius above the ground plane -->
+    <origin xyz="0 0 ${wheel_radius}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+      <material name="blue"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${chassis_length} ${chassis_width} ${chassis_height}"/>
+      </geometry>
+    </collision>
+    <xacro:inertial_box mass="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_box>
+  </link>
+
+  <gazebo reference="base_link">
+    <material>Gazebo/Blue</material>
+  </gazebo>
+
+  <!-- ===================== DRIVE WHEELS ===================== -->
+  <xacro:macro name="drive_wheel" params="prefix reflect_y">
+    <link name="${prefix}_wheel_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+      <xacro:inertial_cylinder mass="${wheel_mass}" r="${wheel_radius}" l="${wheel_width}">
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+      </xacro:inertial_cylinder>
+    </link>
+
+    <joint name="${prefix}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${prefix}_wheel_link"/>
+      <!-- z=0: axle is mounted at base_link's own height — this is the
+           reference height the level-rest constraint above is derived
+           from. Do not add a z-offset here without re-deriving
+           caster_mount_drop to match. -->
+      <origin xyz="0 ${reflect_y * wheel_separation/2.0} 0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <dynamics damping="0.1" friction="0.1"/>
+    </joint>
+
+    <gazebo reference="${prefix}_wheel_link">
+      <material>Gazebo/Black</material>
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:drive_wheel prefix="left"  reflect_y="1"/>
+  <xacro:drive_wheel prefix="right" reflect_y="-1"/>
+
+  <!-- ===================== CASTERS (frictionless support, FRONT + REAR) =====================
+       Both casters are required for static stability — see the STATIC
+       STABILITY note in the file header and the level-rest constraint
+       above. The support polygon formed by {left_wheel, right_wheel,
+       front_caster, rear_caster} must contain the chassis center of mass
+       for the robot to rest level; a single caster on only one side of
+       the drive axle leaves the other end unsupported. -->
+  <xacro:macro name="caster" params="prefix x_pos">
+    <link name="${prefix}_caster_link">
+      <visual>
+        <geometry><sphere radius="${caster_radius}"/></geometry>
+        <material name="grey"/>
+      </visual>
+      <collision>
+        <geometry><sphere radius="${caster_radius}"/></geometry>
+      </collision>
+      <xacro:inertial_sphere mass="${caster_mass}" r="${caster_radius}">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_sphere>
+    </link>
+
+    <joint name="${prefix}_caster_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${prefix}_caster_link"/>
+      <!-- caster_mount_drop implements the level-rest constraint:
+           wheel_radius = caster_radius + |caster_mount_drop| -->
+      <origin xyz="${x_pos} 0 ${caster_mount_drop}" rpy="0 0 0"/>
+    </joint>
+
+    <!-- mu1=mu2=0 keeps the caster from fighting the differential drive -->
+    <gazebo reference="${prefix}_caster_link">
+      <material>Gazebo/Grey</material>
+      <mu1>0.0</mu1>
+      <mu2>0.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:caster prefix="front" x_pos="${caster_front_x}"/>
+  <xacro:caster prefix="rear"  x_pos="${caster_rear_x}"/>
+
+  <!-- ===================== DRIVE PLUGIN: gz DiffDrive (default) ===================== -->
+  <!-- Fast path — no ros2_control needed. Publishes odom -> TF directly.
+       TEMPLATE: tune topic names / frame names / limits for your robot. -->
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+      <wheel_separation>${wheel_separation}</wheel_separation>
+      <wheel_radius>${wheel_radius}</wheel_radius>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <topic>cmd_vel</topic>                 <!-- TEMPLATE: ROS side bridges this via gz_topic_name -->
+      <odom_topic>odom</odom_topic>           <!-- TEMPLATE -->
+      <tf_topic>tf</tf_topic>                 <!-- TEMPLATE -->
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_footprint</child_frame_id>
+      <max_linear_acceleration>2.0</max_linear_acceleration>
+      <min_linear_acceleration>-2.0</min_linear_acceleration>
+      <max_angular_acceleration>4.0</max_angular_acceleration>
+      <min_angular_acceleration>-4.0</min_angular_acceleration>
+    </plugin>
+  </gazebo>
+
+  <!--
+    ===================== ALTERNATIVE: ros2_control path (commented out) =====================
+    Use this instead of gz-sim-diff-drive-system when you need controller
+    lifecycle management, nav2-grade tunable odometry, or a JointState-
+    broadcaster-driven /joint_states. See references/ros2-control-mobile.md
+    for the full decision table and config/diffdrive_controllers.yaml for
+    the matching controller_manager params. If you switch to this path,
+    DELETE the <plugin ... DiffDrive> block above (both drive the same
+    wheel joints and will fight each other).
+
+  <ros2_control name="diffdrive_gz_control" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+    <joint name="left_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="velocity"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="right_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="velocity"/>
+      <state_interface name="position"/>
+    </joint>
+  </ros2_control>
+
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find YOUR_PACKAGE)/config/diffdrive_controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+  -->
+
+</robot>
