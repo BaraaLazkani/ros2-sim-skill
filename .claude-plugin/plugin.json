@@ -1,0 +1,22 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "ros2-sim",
+  "description": "Expert ROS2 Jazzy + Gazebo Harmonic (gz sim 8) robot simulation: design, build, run, verify, and analyze simulations end to end. Covers colcon workspaces, URDF/xacro authoring, SDF worlds, ros_gz bridge config, launch files, mobile robots, manipulator arms, sensors, RViz visualization, teleop, Nav2, SLAM, and rosbag analysis.",
+  "version": "1.0.0",
+  "author": {
+    "name": "Baraa Lazkani",
+    "email": "baraao.lazkani@gmail.com"
+  },
+  "homepage": "https://github.com/BaraaLazkani/ros2-sim-skill",
+  "repository": "https://github.com/BaraaLazkani/ros2-sim-skill",
+  "license": "MIT",
+  "keywords": [
+    "ros2",
+    "gazebo",
+    "robotics",
+    "simulation",
+    "urdf",
+    "nav2",
+    "moveit"
+  ]
+}
