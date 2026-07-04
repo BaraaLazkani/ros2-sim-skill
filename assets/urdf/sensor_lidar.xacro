@@ -1,0 +1,104 @@
+<?xml version="1.0"?>
+<!--
+  sensor_lidar.xacro — 2D planar gpu_lidar macro.
+
+  Pair with:
+    - config/bridge_template.yaml entry:
+        ros_topic_name: "<topic>"      ros_type_name: "sensor_msgs/msg/LaserScan"
+        gz_topic_name:  "<topic>"      gz_type_name:  "gz.msgs.LaserScan"
+        direction: GZ_TO_ROS
+    - scripts/gen_rviz_config.py flag:
+        ‑‑laser <topic>[:name]
+
+  Requires the WORLD to load gz-sim-sensors-system with render_engine ogre2
+  (see worlds/minimal_flat.sdf) — without it this sensor produces no data
+  even though the topic exists ("no sensor data" — see
+  references/troubleshooting.md).
+
+  INCLUDE CONVENTION: include inertial_macros.xacro ONCE, at the top level
+  of your robot's assembling xacro (or in your base/chassis file, e.g.
+  diffdrive_base.urdf.xacro) — BEFORE including this file. This macro does
+  NOT include inertial_macros.xacro itself; xacro has no include guards, so
+  including it from multiple sensor_*.xacro files in the same robot causes
+  duplicate-macro/duplicate-material errors. See inertial_macros.xacro's
+  header for the full rationale.
+
+  gz sim 8 (Harmonic) syntax only.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- NOTE: inertial_macros.xacro is deliberately NOT included here — see
+       the INCLUDE CONVENTION note above. Include it once, upstream. -->
+
+  <!--
+    lidar_sensor: mount a 2D gpu_lidar on `parent` at xyz/rpy offset.
+
+    name        TEMPLATE: unique link/sensor name, e.g. "laser"
+    parent      TEMPLATE: parent link, e.g. "base_link"
+    xyz         TEMPLATE: mount offset, e.g. "0.15 0 0.05"
+    rpy         TEMPLATE: mount orientation, e.g. "0 0 0"
+    update_rate TEMPLATE: Hz, e.g. 10
+    samples     TEMPLATE: horizontal ray count, e.g. 360
+    min_angle   TEMPLATE: rad, e.g. -3.14159
+    max_angle   TEMPLATE: rad, e.g. 3.14159
+    range_max   TEMPLATE: meters, e.g. 12.0
+    topic       TEMPLATE: ROS/gz topic, e.g. "/scan"
+  -->
+  <xacro:macro name="lidar_sensor"
+               params="name parent xyz rpy update_rate samples min_angle max_angle range_max topic">
+
+    <link name="${name}_link">
+      <visual>
+        <geometry><cylinder radius="0.03" length="0.04"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <geometry><cylinder radius="0.03" length="0.04"/></geometry>
+      </collision>
+      <xacro:inertial_cylinder mass="0.05" r="0.03" l="0.04">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_cylinder>
+    </link>
+
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+
+    <!-- gz_frame_id is REQUIRED: without it, scan frame_id becomes the
+         internal gz entity path (e.g. model_name/link/sensor) instead of
+         the URDF link name, and RViz/TF lookups fail. -->
+    <gazebo reference="${name}_link">
+      <sensor name="${name}_sensor" type="gpu_lidar">
+        <always_on>true</always_on>
+        <update_rate>${update_rate}</update_rate>
+        <topic>${topic}</topic>
+        <gz_frame_id>${name}_link</gz_frame_id>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>${samples}</samples>
+              <resolution>1</resolution>
+              <min_angle>${min_angle}</min_angle>
+              <max_angle>${max_angle}</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>0.08</min>
+            <max>${range_max}</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.01</stddev>
+          </noise>
+        </lidar>
+        <visualize>true</visualize>
+      </sensor>
+    </gazebo>
+
+  </xacro:macro>
+
+</robot>
