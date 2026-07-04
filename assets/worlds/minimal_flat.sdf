@@ -1,0 +1,102 @@
+<?xml version="1.0" ?>
+<!--
+  minimal_flat.sdf — smallest valid gz sim 8 (Harmonic) world: ground plane
+  + sun + physics + every world-side plugin a fully-sensored robot needs.
+
+  World name / topic coupling: this world is named "minimal_flat". Some gz
+  topics are namespaced by world name (e.g. ground-truth pose at
+  /world/minimal_flat/dynamic_pose/info — see config/bridge_template.yaml).
+  If you copy/rename this file, update the <world name="..."> below to
+  match, or those topics silently stop resolving.
+
+  Reuse-first doctrine (references/sdf-worlds.md): prefer an existing world
+  from the catalog before reaching for this one; use minimal_flat.sdf for
+  quick sensor/controller smoke tests where room geometry doesn't matter.
+
+  gz sim 8 (Harmonic) syntax only — no Gazebo Classic tags.
+-->
+<sdf version="1.10">
+  <world name="minimal_flat">
+
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <!-- Physics stepping — required in every gz sim 8 world. -->
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics"/>
+
+    <!-- Enables spawn/delete/move-entity service calls (ros_gz_sim `create`
+         uses this to spawn the robot). -->
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands"/>
+
+    <!-- Publishes the scene graph so gz-gui / RViz-adjacent tools and the
+         `create` spawn service can see what's in the world. -->
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster"/>
+
+    <!-- REQUIRED for camera AND lidar/gpu_lidar sensors (incl. the
+         narrow-FOV gpu_lidar used as an ultrasonic stand-in) — the #1
+         "sensor topic exists but publishes nothing" cause when missing.
+         render_engine ogre2 is required on gz sim 8. -->
+    <plugin filename="gz-sim-sensors-system"
+            name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <!-- REQUIRED for imu-type sensors (urdf/sensor_imu.xacro) — without
+         this plugin the IMU topic exists but never publishes. -->
+    <plugin filename="gz-sim-imu-system"
+            name="gz::sim::systems::Imu"/>
+
+    <scene>
+      <ambient>0.4 0.4 0.4 1</ambient>
+      <background>0.7 0.7 0.7 1</background>
+    </scene>
+
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.8 0.8 0.8 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground_plane">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.6</mu>
+                <mu2>0.6</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <plane>
+              <normal>0 0 1</normal>
+              <size>100 100</size>
+            </plane>
+          </geometry>
+          <material>
+            <ambient>0.8 0.8 0.8 1</ambient>
+            <diffuse>0.8 0.8 0.8 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>
