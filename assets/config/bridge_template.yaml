@@ -1,0 +1,140 @@
+# bridge_template.yaml — annotated ros_gz_bridge parameter_bridge config.
+#
+# TEMPLATE: copy into a package's config/ directory, delete entries you
+# don't need, uncomment (and fill in topic names for) the ones you do.
+# Only "clock" is enabled by default — bridge it in EVERY simulation
+# (nothing that uses use_sim_time works without it).
+#
+# Full type-mapping table (verified against the installed lib on this
+# machine, see references/ros-gz-bridge.md): every row below is a direct
+# transcription of that table.
+#
+# Usage in a launch file:
+#   parameters=[{'config_file': '<path-to-this-file>', 'use_sim_time': True}]
+#   (see launch/sim.launch.py.template)
+#
+# Direction values: GZ_TO_ROS, ROS_TO_GZ, or omit `direction` for bidirectional.
+
+# ── always bridge: sim clock ────────────────────────────────────────────
+- ros_topic_name: "/clock"
+  gz_topic_name: "/clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+
+# enable if: robot has a 2D lidar (urdf/sensor_lidar.xacro)
+# - ros_topic_name: "/scan"
+#   gz_topic_name: "/scan"                       # TEMPLATE: must match the <topic> in sensor_lidar.xacro
+#   ros_type_name: "sensor_msgs/msg/LaserScan"
+#   gz_type_name: "gz.msgs.LaserScan"
+#   direction: GZ_TO_ROS
+
+# enable if: robot has a 3D lidar publishing points (gpu_lidar with points enabled)
+# - ros_topic_name: "/lidar/points"
+#   gz_topic_name: "/lidar/points"                # TEMPLATE
+#   ros_type_name: "sensor_msgs/msg/PointCloud2"
+#   gz_type_name: "gz.msgs.PointCloudPacked"
+#   direction: GZ_TO_ROS
+
+# enable if: robot has a camera (urdf/sensor_camera.xacro)
+# - ros_topic_name: "/camera/image_raw"
+#   gz_topic_name: "/camera/image_raw"            # TEMPLATE: must match the <topic> in sensor_camera.xacro
+#   ros_type_name: "sensor_msgs/msg/Image"
+#   gz_type_name: "gz.msgs.Image"
+#   direction: GZ_TO_ROS
+#
+# - ros_topic_name: "/camera/camera_info"
+#   gz_topic_name: "/camera/camera_info"          # gz publishes camera_info as a SIBLING of the image
+#                                                  # topic (parent namespace + "camera_info"), NOT
+#                                                  # "<image_topic>/camera_info" (that would wrongly be
+#                                                  # "/camera/image_raw/camera_info"). Verify the exact
+#                                                  # live topic with `gz topic -l` before relying on this.
+#   ros_type_name: "sensor_msgs/msg/CameraInfo"
+#   gz_type_name: "gz.msgs.CameraInfo"
+#   direction: GZ_TO_ROS
+
+# enable if: robot has an ultrasonic range finder (urdf/sensor_ultrasonic.xacro)
+# NOTE: ROS type is Range but gz still speaks LaserScan under the hood —
+# this is the narrow-FOV-gpu_lidar-as-ultrasonic pattern (see
+# references/urdf-authoring.md and sensor_ultrasonic.xacro header).
+# - ros_topic_name: "/ultrasonic_front"
+#   gz_topic_name: "/ultrasonic_front"            # TEMPLATE: must match the <topic> in sensor_ultrasonic.xacro
+#   ros_type_name: "sensor_msgs/msg/Range"
+#   gz_type_name: "gz.msgs.LaserScan"
+#   direction: GZ_TO_ROS
+
+# enable if: robot has an IMU (urdf/sensor_imu.xacro)
+# - ros_topic_name: "/imu/data"
+#   gz_topic_name: "/imu/data"                    # TEMPLATE: must match the <topic> in sensor_imu.xacro
+#   ros_type_name: "sensor_msgs/msg/Imu"
+#   gz_type_name: "gz.msgs.IMU"
+#   direction: GZ_TO_ROS
+
+# enable if: robot has a GPS/NavSat sensor
+# - ros_topic_name: "/gps/fix"
+#   gz_topic_name: "/gps/fix"                     # TEMPLATE
+#   ros_type_name: "sensor_msgs/msg/NavSatFix"
+#   gz_type_name: "gz.msgs.NavSat"
+#   direction: GZ_TO_ROS
+
+# enable if: robot has a magnetometer
+# - ros_topic_name: "/imu/mag"
+#   gz_topic_name: "/imu/mag"                     # TEMPLATE
+#   ros_type_name: "sensor_msgs/msg/MagneticField"
+#   gz_type_name: "gz.msgs.Magnetometer"
+#   direction: GZ_TO_ROS
+
+# enable if: driving via a gz drive plugin (DiffDrive/AckermannSteering) with
+# cmd_vel accepted directly by gz — NOT needed if using ros2_control (the
+# controller subscribes to its own cmd_vel topic ROS-side, no bridge required).
+# - ros_topic_name: "/cmd_vel"
+#   gz_topic_name: "/cmd_vel"                     # TEMPLATE: must match <topic> in the gz drive plugin block
+#   ros_type_name: "geometry_msgs/msg/Twist"
+#   gz_type_name: "gz.msgs.Twist"
+#   direction: ROS_TO_GZ
+
+# enable if: driving via a gz drive plugin (odometry published gz-side)
+# - ros_topic_name: "/odom"
+#   gz_topic_name: "/odom"                        # TEMPLATE: must match <odom_topic> in the gz drive plugin block
+#   ros_type_name: "nav_msgs/msg/Odometry"
+#   gz_type_name: "gz.msgs.Odometry"
+#   direction: GZ_TO_ROS
+
+# enable if: driving via a gz drive plugin (TF published gz-side, NOT via
+# robot_state_publisher — don't enable both or TF publishers will fight,
+# see references/troubleshooting.md)
+# - ros_topic_name: "/tf"
+#   gz_topic_name: "/tf"                          # TEMPLATE: must match <tf_topic> in the gz drive plugin block
+#   ros_type_name: "tf2_msgs/msg/TFMessage"
+#   gz_type_name: "gz.msgs.Pose_V"
+#   direction: GZ_TO_ROS
+
+# enable if: NOT using ros2_control and you still want /joint_states from gz
+# (ros2_control's joint_state_broadcaster makes this redundant/conflicting)
+# - ros_topic_name: "/joint_states"
+#   gz_topic_name: "/joint_states"
+#   ros_type_name: "sensor_msgs/msg/JointState"
+#   gz_type_name: "gz.msgs.Model"
+#   direction: GZ_TO_ROS
+
+# enable if: you need world-frame ground-truth pose for SLAM/odometry
+# accuracy evaluation (see references/bag-analysis.md) — world name is
+# baked into the gz topic, so it MUST match your world's <world name="...">
+# - ros_topic_name: "/ground_truth/tf"
+#   gz_topic_name: "/world/{{world_name}}/dynamic_pose/info"  # TEMPLATE: replace {{world_name}}
+#   ros_type_name: "tf2_msgs/msg/TFMessage"
+#   gz_type_name: "gz.msgs.Pose_V"
+#   direction: GZ_TO_ROS
+
+# enable if: teleop via joystick and you want the raw Joy message bridged
+# rather than consumed entirely ROS-side (usually NOT needed — teleop_twist_joy
+# subscribes to /joy directly from the joy_node, no gz involvement)
+# - ros_topic_name: "/joy"
+#   gz_topic_name: "/joy"
+#   ros_type_name: "sensor_msgs/msg/Joy"
+#   gz_type_name: "gz.msgs.Joy"
+#   direction: BIDIRECTIONAL
+
+# NOTE: visualization_msgs/Marker and MarkerArray are NOT bridgeable — no
+# gz.msgs type maps to them. Markers must be published ROS-side (a small
+# rclpy node), never through this bridge. See references/rviz-sensor-viz.md.
