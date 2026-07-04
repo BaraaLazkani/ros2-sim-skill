@@ -1,0 +1,80 @@
+# diffdrive_controllers.yaml — ros2_control controller_manager params for a
+# differential-drive base.
+#
+# TEMPLATE: only needed if you switched diffdrive_base.urdf.xacro from the
+# default gz-sim-diff-drive-system plugin to the commented-out
+# <ros2_control> block (see that file, and references/ros2-control-mobile.md
+# for the decision table: gz plugin vs ros2_control).
+#
+# Referenced from the urdf via:
+#   <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+#     <parameters>$(find your_package)/config/diffdrive_controllers.yaml</parameters>
+#   </plugin>
+#
+# Spawn order matters: joint_state_broadcaster FIRST, then
+# diff_drive_controller (spawner Node args, or chain via OnProcessExit —
+# see references/launch-patterns.md).
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz — TEMPLATE: match or exceed physics step rate
+    use_sim_time: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+
+joint_state_broadcaster:
+  ros__parameters:
+    use_sim_time: true
+
+diff_drive_controller:
+  ros__parameters:
+    use_sim_time: true
+
+    # TEMPLATE: must exactly match the <joint name="..."> values in
+    # diffdrive_base.urdf.xacro (drive_wheel macro instances) — a name
+    # mismatch here is a top ros2_control failure mode (controller stays
+    # "unconfigured", see references/troubleshooting.md).
+    left_wheel_names: ["left_wheel_joint"]
+    right_wheel_names: ["right_wheel_joint"]
+
+    wheel_separation: 0.34   # TEMPLATE: meters, axle-to-axle — match wheel_separation property
+    wheel_radius: 0.08       # TEMPLATE: meters — match wheel_radius property
+
+    wheel_separation_multiplier: 1.0
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+
+    publish_rate: 50.0
+    odom_frame_id: odom
+    base_frame_id: base_footprint
+    pose_covariance_diagonal: [0.001, 0.001, 0.0, 0.0, 0.0, 0.01]
+    twist_covariance_diagonal: [0.001, 0.0, 0.0, 0.0, 0.0, 0.01]
+
+    open_loop: false
+    enable_odom_tf: true    # false if a SLAM/localization node will publish odom->base_link instead
+
+    cmd_vel_timeout: 0.5
+    use_stamped_vel: true   # TEMPLATE / GOTCHA: Jazzy's diff_drive_controller defaults to
+                             # geometry_msgs/msg/TwistStamped on the command topic, NOT plain
+                             # Twist. Publishers (incl. teleop_twist_keyboard) need
+                             # `--ros-args -p stamped:=true`, or set this false and remap a
+                             # Twist->TwistStamped relay yourself. See
+                             # references/ros2-control-mobile.md.
+
+    linear.x.has_velocity_limits: true
+    linear.x.has_acceleration_limits: true
+    linear.x.max_velocity: 1.0        # TEMPLATE: m/s
+    linear.x.min_velocity: -1.0       # TEMPLATE: m/s
+    linear.x.max_acceleration: 2.0    # TEMPLATE: m/s^2
+    linear.x.min_acceleration: -2.0   # TEMPLATE: m/s^2
+
+    angular.z.has_velocity_limits: true
+    angular.z.has_acceleration_limits: true
+    angular.z.max_velocity: 2.0       # TEMPLATE: rad/s
+    angular.z.min_velocity: -2.0      # TEMPLATE: rad/s
+    angular.z.max_acceleration: 4.0   # TEMPLATE: rad/s^2
+    angular.z.min_acceleration: -4.0  # TEMPLATE: rad/s^2
