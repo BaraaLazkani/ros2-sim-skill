@@ -1,5 +1,9 @@
 # ros2-sim
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![ROS2](https://img.shields.io/badge/ROS2-Jazzy-blue.svg)](https://docs.ros.org/en/jazzy/index.html)
+[![Gazebo](https://img.shields.io/badge/Gazebo-Harmonic-orange.svg)](https://gazebosim.org/docs/harmonic)
+
 A Claude Code [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills) that turns Claude into an expert ROS2 Jazzy + Gazebo Harmonic (`gz sim` 8) simulation engineer — design, build, run, verify, and analyze robot simulations end to end, with the same rigor a careful human engineer would apply.
 
 ## What it does
