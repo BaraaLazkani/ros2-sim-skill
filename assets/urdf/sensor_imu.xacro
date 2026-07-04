@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<!--
+  sensor_imu.xacro — IMU macro.
+
+  Pair with:
+    - config/bridge_template.yaml entry:
+        ros_topic_name: "<topic>"      ros_type_name: "sensor_msgs/msg/Imu"
+        gz_topic_name:  "<topic>"      gz_type_name:  "gz.msgs.IMU"
+        direction: GZ_TO_ROS
+    - scripts/gen_rviz_config.py flag:
+        ‑‑imu <topic>
+      (rviz_default_plugins ships no native Imu display in Jazzy; the
+      generated config falls back to a documented alternative — see
+      references/rviz-sensor-viz.md — orientation is still visible live
+      via TF/RobotModel on this link, and rqt_plot works for the raw fields)
+
+  REQUIRES the WORLD to load gz-sim-imu-system
+  (<plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/>,
+  see worlds/minimal_flat.sdf) — without it this sensor produces no data
+  even though the topic exists.
+
+  INCLUDE CONVENTION: include inertial_macros.xacro ONCE, at the top level
+  of your robot's assembling xacro (or in your base/chassis file, e.g.
+  diffdrive_base.urdf.xacro) — BEFORE including this file. This macro does
+  NOT include inertial_macros.xacro itself; xacro has no include guards, so
+  including it from multiple sensor_*.xacro files in the same robot causes
+  duplicate-macro/duplicate-material errors. See inertial_macros.xacro's
+  header for the full rationale.
+
+  gz sim 8 (Harmonic) syntax only.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- NOTE: inertial_macros.xacro is deliberately NOT included here — see
+       the INCLUDE CONVENTION note above. Include it once, upstream. -->
+
+  <!--
+    imu_sensor: mount an IMU on `parent` at xyz/rpy offset.
+
+    name          TEMPLATE: unique link/sensor name, e.g. "imu"
+    parent        TEMPLATE: parent link, e.g. "base_link"
+    xyz           TEMPLATE: mount offset, e.g. "0 0 0.05"
+    rpy           TEMPLATE: mount orientation, e.g. "0 0 0"
+    update_rate   TEMPLATE: Hz, e.g. 100
+    topic         TEMPLATE: ROS/gz topic, e.g. "/imu/data"
+  -->
+  <xacro:macro name="imu_sensor" params="name parent xyz rpy update_rate:=100 topic">
+
+    <link name="${name}_link">
+      <visual>
+        <geometry><box size="0.03 0.03 0.01"/></geometry>
+        <material name="green"/>
+      </visual>
+      <collision>
+        <geometry><box size="0.03 0.03 0.01"/></geometry>
+      </collision>
+      <xacro:inertial_box mass="0.01" x="0.03" y="0.03" z="0.01">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${name}_link"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+
+    <!-- gz_frame_id is REQUIRED so the bridged Imu message's frame_id
+         resolves to a real TF frame (this link). -->
+    <gazebo reference="${name}_link">
+      <sensor name="${name}_sensor" type="imu">
+        <always_on>true</always_on>
+        <update_rate>${update_rate}</update_rate>
+        <topic>${topic}</topic>
+        <gz_frame_id>${name}_link</gz_frame_id>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </gazebo>
+
+  </xacro:macro>
+
+</robot>
